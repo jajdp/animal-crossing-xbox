@@ -55,3 +55,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+---
+
+What each part is, in this repository:
+
+- The way in for the console (src/uwp/), the three headers (src/compat/), the scripts (tools/), the
+  manifest (package/), what the patch adds (patches/) and the documentation are FIRST-PARTY work in
+  this repository, Copyright (c) 2026 Recompilaciones, under the same MIT License.
+- The lines that patches/01-xbox.patch quotes so that it knows where each change goes are from the
+  project it is applied to, and carry the licenses above. NOTICE.md counts them.
+
+This license does NOT and cannot grant rights in Animal Crossing, its code, its assets or its
+trademarks. This repository contains no disc image, no game assets and no built executable.

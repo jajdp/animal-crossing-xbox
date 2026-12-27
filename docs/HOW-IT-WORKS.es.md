@@ -1,100 +1,125 @@
-# Cómo funciona, y por qué cada parche está ahí
+# Cómo funciona
 
 *(English: [HOW-IT-WORKS.md](HOW-IT-WORKS.md))*
 
-## El método: traducir la compilación, no mantener otra
+## El camino, guion por guion
 
-La decompilación de *Animal Crossing* se compila para PC con GCC desde un `ninja` generado. Llevar
-eso a una consola tiene dos caminos: escribir un segundo proyecto de CMake para `WindowsStore` —y
-mantenerlo al día cada vez que el proyecto de arriba añade un archivo— o **traducir la compilación
-que ya existe**.
+| Guion | Qué hace |
+|---|---|
+| `preparar.ps1` | Trae el proyecto del juego en un commit concreto y le aplica `patches/01-xbox.patch`. Después, las bibliotecas de la consola, SDL2 y Mesa, ya compiladas; y los compiladores: GCC con CMake y ninja, y clang |
+| `compilar.ps1` | Prepara la versión de PC del proyecto, sin compilarla, y le pregunta cómo se compilaría. `construir_uwp.py` traduce cada una de esas órdenes a clang y enlaza el programa |
+| `empaquetar.ps1` | Pone en el manifiesto el nombre de tu certificado y la versión, dibuja las imágenes que falten (`mosaicos.py`), empaqueta y firma |
+| `disco.ps1` | Comprueba que tu disco es el que necesita el juego y lo deja sin el relleno (`disco.py`) |
 
-Este port hace lo segundo: `construir_uwp.py` ejecuta
-`ninja -t commands` sobre la build de escritorio, toma las 3 997 órdenes de compilación, las
-reescribe —clang con ABI de MSVC en vez de GCC, el CRT «store», las cabeceras de la consola— y las
-vuelve a ejecutar. Después enlaza con `ld.lld` y `/APPCONTAINER`.
+Lo que comparten está en `comun.ps1`: dónde va cada cosa, cómo se encuentra Visual Studio y cómo deja cada paso su registro.
 
-La ventaja no es la elegancia: es que **un archivo nuevo del proyecto de arriba aparece solo**, sin
-que haya que tocar nada aquí.
+## El método: preguntarle al proyecto cómo se compila
 
-## El fallo gordo: la alineación que se tiraba a la basura
+El proyecto tiene su propia compilación con CMake, y cambia. Mantener otra para la consola sería perseguirla siempre, así que no la
+hay: `compilar.ps1` configura la versión de PC, con GCC, y le pregunta a ninja qué órdenes daría. Esa versión no llega a compilarse.
+Son 3.997 archivos, y cada orden se ejecuta con clang en su lugar, con las mismas opciones y las mismas cabeceras: un archivo que el
+proyecto añada aparece solo.
 
-**El síntoma**: una tormenta de `OSPanic … address not 32Byte aligned` en la consola, que en el
-escritorio **no aparece ni una sola vez**.
+La consola quiere las convenciones de Visual C++, su biblioteca de C «store» y un programa marcado como `/appcontainer`. El código
+del proyecto quiere las extensiones de GCC, que Visual C++ no tiene. clang da las dos cosas a la vez, y lo enlaza `ld.lld`.
 
-Se midió en vez de suponerlo. Instrumentando la comprobación, la dirección estaba alineada a 16 y el
-tamaño era correcto. Con el **mapa del enlazador** se identificó la variable culpable: un buffer
-declarado con la macro de alineación del juego, pidiendo 32… y no teniéndolos.
+El código del juego se compila sin ninguna optimización, a propósito: el proyecto dice que cualquier nivel saca a la luz errores del
+código original, y el juego se cae. Solo va optimizado el emulador de NES que lleva dentro. Aquí es igual.
 
-**La causa** está en cómo el árbol elige la sintaxis de esa macro:
+## Lo que cambia en el proyecto del juego
+
+Un parche, sobre 13 archivos. Lo que solo tiene sentido en la consola va detrás de `ACGC_UWP`, así que el proyecto se sigue
+compilando para el PC.
+
+### Los primeros fotogramas no se enseñan
+
+Es lo que decidía si había port o no. El juego arrancaba, y hacia el fotograma 200 moría en una pantalla negra con
+`GL_OUT_OF_MEMORY`. No era memoria: había 4.982 MB libres de 5.120, la GPU no se había reiniciado y hasta una textura de 128 bytes
+se rechazaba.
+
+El sitio apareció intentando crear una textura pequeña en cada punto del arranque. El corte quedó entre dos líneas seguidas, y la de
+en medio era la que enseña el fotograma, `SDL_GL_SwapWindow`. **Enseñar los primeros fotogramas deja a OpenGL incapaz de crear nada
+más**, siempre desde el noveno. La sincronía vertical, el tamaño de la ventana, la pantalla completa o esperar hasta 50 ms entre
+fotogramas no cambian nada. Lo que lo cambia es cuántos se saltan al principio: con 4 sigue rompiéndose, y con 16 no. El parche se
+salta 32, medio segundo en el que el juego todavía está leyendo el disco y no ha dibujado nada.
+
+*Por qué* pasa, dentro de Mesa, no se sabe.
+
+### La alineación que se tiraba
+
+El juego pide que ciertos búferes empiecen en un múltiplo de 32, con una macro que se escribe distinta para cada compilador:
 
 ```c
-#ifdef __GNUC__
+#if defined(__MWERKS__) || defined(__GNUC__)
 #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
 #elif defined(_MSC_VER)
-#define ATTRIBUTE_ALIGN(num) __declspec(align(num))
+#define ATTRIBUTE_ALIGN(num)
 ```
 
-Clang con ABI de MSVC **no define `__GNUC__`** (define `_MSC_VER` y `__clang__`), así que caía en la
-rama del `__declspec`. Y en la sintaxis de MSVC, `__declspec` tiene que ir **delante** de la
-declaración; donde esa macro se usa va **detrás** del declarador, y ahí se ignora **en silencio**.
-Resultado: *todas* las alineaciones que pide el juego se estaban descartando.
+Con las convenciones de Visual C++, clang define `_MSC_VER` y no `__GNUC__`, así que tomaba la segunda rama: **todas las
+alineaciones que pide el juego se perdían, sin un aviso**, y el registro se llenaba de `address not 32Byte aligned`. La macro está
+en dos cabeceras, y en la otra esa rama usa `__declspec(align())`, que tiene que ir delante de la declaración: escrito detrás, como
+aquí, no hace nada. El parche hace que clang tome la rama de GCC en las dos, porque la entiende.
 
-⚠ **Y el primer arreglo fue el equivocado**, que es lo que hace esto digno de contarse: cambiar la
-rama de `_MSC_VER` no movió el buffer **ni un byte**. Lo que funciona es que la rama del atributo de
-GCC **reconozca también a clang**, porque clang acepta los atributos de GCC aunque esté emulando el
-ABI de MSVC, y ese sí vale detrás del declarador. Además, la macro está definida **dos veces** en el
-árbol y hubo que tocar las dos; cuál ganaba se comprobó con `clang -E -dM`, no a ojo.
+Y al lado, otra de la misma familia: la memoria que hace de RAM auxiliar de la GameCube salía de un `malloc` normal, que promete un
+múltiplo de 16, y el juego comprueba que sea de 32. Ahora pide 32.
 
-Con eso, el buffer pasó a una dirección múltiplo de 32 y **el archivo de errores de la consola quedó
-en 0 bytes**.
+### Lo demás
 
-De regalo, un fallo latente del propio lane de PC: la ARAM emulada salía de un `malloc` normal
-—16 bytes garantizados— cuando el sistema que la usa exige 32. En el escritorio caía bien de
-casualidad. Ahora se pide alineada. ⚠ Y hay que **incluir `<malloc.h>`**: sin él la función se
-declara implícita, el compilador asume que devuelve `int` y **el puntero de 64 bits se trunca**, sin
-un solo aviso.
+- **La ventana** es de 1920×1080, que es lo que recibe una app en la consola. Y el antialiasing empieza apagado, porque así se jugó;
+  `settings.ini` lo enciende.
+- **Ocho archivos que clang rechaza** y GCC deja pasar con `-fpermissive`: números usados como enumeraciones, un `operator new` que
+  recibe un tamaño de 32 bits, dos cabeceras que faltan. Y una variable compartida entre C y C++, `arena_memory`: con las
+  convenciones de Visual C++, su nombre es uno en C y otro en C++.
 
-## El segundo gordo: `GL_OUT_OF_MEMORY` sin falta de memoria
+## Lo que añade este repositorio
 
-Con todo lo anterior resuelto, el juego arrancaba limpio y moría hacia el fotograma 200 dentro de
-Mesa.
+- **`src/uwp/main.cpp`**, la entrada. En la consola un programa no empieza en `main()`: el sistema crea una ventana y se la entrega.
+  SDL hace todo ese baile si se le pide, y esto se lo pide. Antes, lleva el juego a la carpeta propia de la app: el juego lo abre
+  todo con rutas relativas —el disco, la partida, los ajustes—, y la carpeta donde está instalado es de solo lectura. También copia
+  allí los dos sombreadores. Y le pide al juego su registro completo, que si no lo tira, y deja tres archivos: lo que dice el juego,
+  sus errores y cómo arrancó.
+- **`src/compat/`**, tres cabeceras pequeñas que Visual C++ no tiene: `dirent.h`, `strings.h` y `unistd.h`, con solo lo que usa el
+  proyecto.
+- **`tools/`** y **`package/`**: los guiones y el manifiesto.
 
-Lo primero fue **descartar lo que no era**, con medidas y no con conjeturas:
+## Dos cosas del paquete que importan
 
-| Se sospechó | Medida | Veredicto |
-|---|---|---|
-| Falta de memoria | `GlobalMemoryStatusEx` en cada punto | **4 982 MB libres de 5 120**, carga del 2 % |
-| GPU reiniciada (TDR) | `glGetGraphicsResetStatus` | **0**, sin reinicio |
-| vsync, tamaño de ventana, redimensionado, presentar deprisa | uno a uno | sigue rompiendo |
+**La versión de Mesa, 25.2.6.** La consola no tiene OpenGL: se lo da Mesa, sobre Direct3D 12. Con la 24.3.0-rc2, el juego muere con
+una violación de acceso dentro de Mesa, también hacia el fotograma 200; con la 25.2.6, la que llevaba cuando se jugó, no. Esa está
+ya compilada para la consola en un commit que ya no cuelga de ninguna rama. `preparar.ps1` lo pide por su número, y GitHub lo sirve
+mientras lo conserve. Si un día no lo hace, el guion lo dice, y el paquete lleva la 25.1.1 que viene con SDL2.
 
-Lo que lo encontró fue **sembrar sondas** por el arranque: cada punto intenta crear la misma textura
-pequeña y dice SANO o ROTO. El corte quedó entre dos líneas consecutivas: sano después de procesar
-eventos, **roto justo después de presentar**. Y presentar no es más que `SDL_GL_SwapWindow`.
+**Las bibliotecas de C++ de Microsoft, fuera.** Van como dependencia, `Microsoft.VCLibs.x64.14.00.appx`. Con sus DLL dentro, el
+paquete se instala y después no se abre: `0x8027025B`.
 
-**La causa: presentar durante los primeros fotogramas del arranque.** Lo único que cambia el
-resultado es cuántos presentados se hacen al principio, así que el arreglo es saltárselos.
+## El disco sin el relleno
 
-Antes de llegar ahí hubo otra parada: una violación de acceso dentro de Mesa que **desapareció al
-cambiar la versión de Mesa**. Es la tercera vez que Mesa decide en este catálogo, y la regla ya está
-escrita: **probar primero el Mesa que ya funciona en la consola**.
+Un disco de GameCube ocupa siempre 1,36 GB, y este juego usa 27 MB. Un `.ciso` es el mismo disco con solo los bloques que tienen
+algo —aquí, 15 de 2 MB— y una lista al principio que dice cuáles son. El proyecto ya lo lee. `disco.py` encuentra los bloques usados
+leyendo la lista de archivos del propio disco, no buscando ceros, porque un disco de verdad va relleno de números al azar.
 
-## Los demás, que son el peaje de todo port UWP
+## Lo que no hace
 
-| | Qué pasa |
-|---|---|
-| Tres cabeceras que MSVC no tiene | `dirent.h`, `strings.h` y `unistd.h`. Van en `src/compat/`, escritas para esto |
-| `_m_prefetch` | No existe con el ABI de MSVC |
-| `strdup` | No está en el CRT «store» |
-| El ABI de MSVC **sí decora** los nombres de las variables globales | Y el juego las declara desde ensamblador esperando que no |
-| `__forceinline` **no es** `always_inline` | Y el árbol asume que sí |
-| Las rutas relativas y el directorio de trabajo | El driver de vídeo de WinRT cambia el directorio de trabajo al de instalación, que es de solo lectura |
-| El juego tiraba su propio diagnóstico a `NUL` | Hasta que eso se arregló, los fallos de arriba eran invisibles |
-| `Language="x-generate"` | No vale en un manifiesto hecho a mano: `0x80070057` al registrar |
-| El CRT de C++ dentro del paquete | `0x8027025B` al activar. Va como **dependencia** |
+- **No sobrevive a salir a Home.** En modo desarrollador la consola cierra la app, y al volver empieza de nuevo.
+- **Lo rápido que va apenas se ha medido.** En la prueba que llegó por primera vez a la pantalla de título, solo dos fotogramas
+  pasaron de 20 ms, los dos al arrancar. De ahí en adelante, lo comprobado es que se juega: una partida y el pueblo, con el mando.
 
-## Lo que no está resuelto
+## Cómo se ha comprobado
 
-- **La suspensión del modo desarrollador**: al volver de Home el juego empieza de nuevo.
-- El paquete con los mosaicos definitivos se construyó pero no llegó a instalarse en la consola: lo
-  jugado y probado fue la versión anterior, idéntica salvo las imágenes.
+El 2026-12-27 se siguieron los pasos 2, 3, 5 y 6 de [INSTALL.es.md](INSTALL.es.md) desde una carpeta vacía, con las órdenes de esa
+página y en una ventana que solo conocía Windows, Git, Python y Visual Studio:
+
+- **Bajar, compilar, empaquetar y firmar, y preparar el disco.** Tardó algo menos de 3 minutos, en un PC de 24 hilos. Volver a
+  ejecutar `preparar.ps1` no cambia nada.
+- **El programa**, comparado archivo por archivo con el que se jugó en la consola. De sus 3.998 archivos, 3.925 salen idénticos, y
+  en 70 lo único que cambia es la carpeta donde se compilaron. Los otros tres son la entrada, porque las cabeceras C++/WinRT de
+  Microsoft eran de una versión anterior; `pc_settings.c`, porque entonces el antialiasing se apagó a mano, en `settings.ini`; y
+  `pc_main.c`, que podía leer unos ajustes de un archivo para ir probando, y aquí los lleva fijos en los valores con los que se
+  jugó.
+- **SDL2 y las cuatro bibliotecas de Mesa** son, byte a byte, las de aquel paquete.
+- **El disco sin el relleno.** Con el propio código del proyecto, los 10 archivos, el programa y el módulo que el juego saca del
+  `.ciso` son idénticos a los que saca del disco entero.
+
+**El paquete hecho ese día no se ha instalado en una consola.** El que se jugó allí, el 2026-09-17, se compiló del mismo commit, y
+leía el disco entero, un `.iso`, de una carpeta llamada `rom`.

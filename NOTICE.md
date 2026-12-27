@@ -4,40 +4,26 @@
 
 ## Not affiliated
 
-This is an unofficial, noncommercial fan project. It is **not affiliated with, endorsed by or
-connected to Nintendo or Microsoft**, nor to [ACreTeam](https://github.com/ACreTeam/ac-decomp), nor
-to the authors of the PC port or of its
-[64-bit fork](https://github.com/birabittoh/ACGC-PC-Port). *Animal Crossing*, *Xbox* and all
-related names and marks are the property of their respective owners, and are used here only to say
-what this works with.
-
-Nothing here is for sale, and nothing here is monetized.
+Unofficial, noncommercial fan project. **Not affiliated with, endorsed by or connected to** Nintendo, Microsoft, or the authors of
+the projects it builds on. *Animal Crossing*, *GameCube*, *Xbox* and all related names and marks belong to their respective owners.
+Nothing here is for sale.
 
 ## What this repository does not distribute
 
-No disc image. No game data or assets. No built executable. No `.msix`. No save data. No package
-tiles (`package/Assets/` is empty, and [`docs/ASSETS.md`](docs/ASSETS.md) asks for your own).
+No disc image. No extracted assets. No built binary or package. No save data. None of the libraries that go in the package. No
+package images: the ones used on the console were made from the game's own artwork. No signing certificate, and no thumbprint of
+one. The `.gitignore` blocks all of it by extension.
 
-**And none of the UWP libraries**: Mesa, SDL2 and `libuwp` are other people's binaries. The guide
-says where they come from.
+The scripts download the other projects from where their authors publish them, on your PC, when you run them. The disc is yours, and
+never travels through here.
 
 ## What it does contain of other people's work
 
-**Patches against the 64-bit fork.** The thirteen patch scripts quote the lines of the fork's source
-that each one checks before writing, so that they fail safely instead of corrupting a tree they do
-not recognise. That fork is **dual-licensed**: the decompilation it carries, from ACreTeam, is
-**CC0 1.0** (public domain), and the port layer is **MIT**, © 2026 FlyingMeta. Both permit this, and
-this repository is released under [the MIT](LICENSE), with the fork's notice carried along.
+| | Lines | What it is | License |
+|---|---|---|---|
+| From the game's project | 208 | In `patches/01-xbox.patch`: the 27 lines it replaces and the 181 around them, which the patch needs to find its place. 39 of them are from the PC port, 7 from fixNES and 162 from the decompilation | [MIT](LICENSE), © 2026 FlyingMeta; MIT, © 2017 FIX94; and CC0 |
+| Ours | the rest | What the patch adds, the way in for the console, the three headers, the scripts, the manifest and the documentation | MIT |
 
-**`src/uwp/main.cpp` and `src/compat/`** are first-party: the WinRT entry point, and three small
-headers that stand in for ones MSVC does not ship (`dirent.h`, `strings.h`, `unistd.h`).
+## Takedown
 
-**There are no screenshots here.** A screenshot of this running would be mostly Nintendo's artwork.
-
-## Takedown and contact
-
-If you hold rights in this material and want something here removed or changed, write to
-**jajdpmail@gmail.com**, saying what you object to and in what capacity you are writing.
-
-Requests from rights holders are honoured: the disputed part is removed, or the repository is taken
-down, without argument, and you will get a reply confirming it.
+Write to **jajdpmail@gmail.com** and it comes down. No argument, no delay.

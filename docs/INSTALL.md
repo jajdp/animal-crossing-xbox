@@ -1,173 +1,178 @@
-# Building the port and getting it onto the console
+# Building and installing it
 
 *(Español: [INSTALL.es.md](INSTALL.es.md))*
 
-## 0. Before you start: where the commands go
+From an empty folder to the game on the console. Steps 2, 3, 5 and 6 were followed that way, with the commands on this page,
+before publishing it. On a 24-thread PC with a fast connection they take about 3 minutes. The package made that day has not been installed on a console:
+[what was checked, and what was not](HOW-IT-WORKS.md#how-this-was-verified).
 
-Everything here goes in **PowerShell**, the ordinary Windows terminal: press the **Windows** key,
-type `powershell` and press **Enter** on *Windows PowerShell*. That is where you type the command
-and press **Enter**. To move to a folder use `cd` with the path, in quotes if it has spaces; or open
-the folder in File Explorer, click the address bar, type `powershell` over whatever is there and
-press **Enter**.
+## 1. What the PC needs
 
-**No administrator is needed** anywhere. And in one step it **breaks** things: the certificate in §5
-is created in the store of whoever runs the command, so elevated it would land in the
-administrator's store and `signtool`, running as you, would not find it. The only thing that asks
-for administrator is the Visual Studio installer.
-
-**PowerShell 7 is not needed**: the one Windows ships is enough. The examples carry
-`-ExecutionPolicy Bypass` because a stock Windows will not run a `.ps1`.
-
----
-
-## 1. What you need first
-
-| | What for |
+| | |
 |---|---|
-| **MSYS2** with CMake, ninja and GCC | Building the fork's **desktop build**, which is the input to everything |
-| **llvm-mingw** (clang and `ld.lld`) | Building for the console, with the MSVC ABI |
-| **Visual Studio 2022** with the **C++ UWP component** | Its `store` environment, and `makeappx`/`signtool` from the Windows SDK |
-| **The UWP bundle** | SDL2, Mesa and `libuwp` for UWP: [`worleydl/uwp-dep`](https://github.com/worleydl/uwp-dep) |
-| **Python 3** | The patches and the translator |
-| **Your dump** of *Animal Crossing* for GameCube | The game |
-| **An Xbox in Developer Mode** and a certificate | Installing, and signing |
+| **Windows** | 10 or 11, 64-bit, and some 3 GB free on the drive you build on |
+| **[Git](https://git-scm.com/downloads/win)** | Any recent version |
+| **[Python](https://www.python.org/downloads/windows/)** | 3.8 or newer |
+| **[Visual Studio 2022](https://visualstudio.microsoft.com/vs/older-downloads/)** | Community is enough, and free. In its installer: the **Desktop development with C++** workload, and under **Individual components**, **Universal Windows Platform tools** (`Microsoft.VisualStudio.ComponentGroup.UWP.Support`), which its search box finds by name |
+| **Your own disc** | *Animal Crossing* for GameCube, the American version, as an `.iso` or `.gcm` file. If yours is in another format, step 6 says how to convert it |
 
-### The environment variables
+If something is missing, the scripts stop at once and say what.
 
-The scripts carry no machine's paths inside them:
+**Every command on this page goes in the same place:**
 
-```powershell
-$env:ACGC_TOOLKIT = "C:\ac\llvm-mingw\bin"   # clang and ld.lld
-$env:ACGC_MSYS    = "C:\msys64"                # MSYS2 (its bash.exe is used)
-```
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. From the folder made for this, `C:\acgc`.
 
-Visual Studio **is found** with `vswhere`, and so is the Windows SDK: no version is pinned. If a
-variable is missing, the script stops saying which one and what it is for.
+## 2. Download everything
 
----
-
-## 2. The fork, and its desktop build
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. These lines make the folder, `C:\acgc`, and go into it.
 
 ```powershell
-git clone https://github.com/birabittoh/ACGC-PC-Port.git C:\ac\ACGC-PC-Port
+mkdir C:\acgc
+cd C:\acgc
+git clone https://github.com/jajdp/animal-crossing-xbox
+powershell -ExecutionPolicy Bypass -File animal-crossing-xbox\tools\preparar.ps1
 ```
 
-⚠ **Build it and test it on your PC first**, with its own instructions. Two reasons: if it does not
-run there it will not run on the console, and above all **the recipe comes out of that build** — the
-translator asks `ninja` for its commands, so it has to exist and be current.
+The folder can be another one, as long as its path is short and **has no spaces**.
 
----
+`preparar.ps1` brings the game's project, the compilers and the libraries for the console, and applies our patch to the project.
+Nothing of the game itself: that part is yours. It downloads some 500 MB, and with a fast connection it takes a minute or two.
 
-## 3. The patches
+**It worked if** it ends with a green line, `todo listo en C:\acgc`. If it is cut halfway, run it again: what is already there is
+left alone.
+
+## 3. Build the game
+
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. From `C:\acgc` (type `cd C:\acgc` first).
 
 ```powershell
-python tools\acgc_parches.py C:\ac\ACGC-PC-Port
+powershell -ExecutionPolicy Bypass -File animal-crossing-xbox\tools\compilar.ps1
 ```
 
-Thirteen patches, **all idempotent**: run them as many times as you like. Eleven are the files clang
-will not take as they are — the PC tree builds with GCC and `-fpermissive`, which clang does not
-have — and the rest is the console profile, behind `ACGC_UWP`, so the same tree still builds for the
-PC.
+About a minute and a half. It shows each part as it finishes, and it runs at low priority, so the PC stays usable.
 
----
+**It worked if** the last line is `listo: C:\acgc\game\build-uwp\AnimalCrossing.exe`, some 10 MB.
 
-## 4. Building for the console
+## 4. The certificate
+
+A console only installs signed packages, and the signature is yours. **Once and never again**, create a certificate:
+
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. From any folder.
 
 ```powershell
-python tools\construir_uwp.py --raiz C:\ac\ACGC-PC-Port
+New-SelfSignedCertificate -Type Custom -Subject 'CN=My Xbox packages' -FriendlyName 'My Xbox packages' `
+    -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(5) `
+    -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 ```
 
-What it does, and this is the thing to understand about this port: **it does not maintain a second
-project**. It asks `ninja` for the desktop build's commands — 3 997 objects — rewrites them into the
-console's dialect (clang with the MSVC ABI, the "store" CRT, `/APPCONTAINER`) and runs them. A file
-upstream adds shows up on its own.
+It stays in your Windows user, and the console does not need a copy.
 
----
+## 5. The package
 
-## 5. A certificate, and your identity in the manifest
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. From `C:\acgc` (type `cd C:\acgc` first).
 
 ```powershell
-$c = New-SelfSignedCertificate -Type Custom -Subject "CN=YourName" `
-       -KeyUsage DigitalSignature -FriendlyName "UWP signing" `
-       -CertStoreLocation "Cert:\CurrentUser\My" `
-       -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
-$c.Thumbprint
+powershell -ExecutionPolicy Bypass -File animal-crossing-xbox\tools\empaquetar.ps1 -Version 1.0.0.0
 ```
 
-And in `package\Package.appxmanifest`, the `CHANGE-ME`s: `Identity Name`, `Publisher` (**identical**
-to your certificate's subject), `PublisherDisplayName` and `PhoneProductId`.
+**It worked if** it ends with `listo: C:\acgc\paquetes\AnimalCrossing_1.0.0.0_x64.msix`, some 8 MB. Next to it, it leaves
+`Microsoft.VCLibs.x64.14.00.appx`, Microsoft's C++ libraries, which the console asks for. If you already had certificates of your
+own it stops and lists them: pick one with `-Certificado 'CN=My Xbox packages'`.
 
-⚠ **Do not change `Language="EN-US"` to `x-generate`.** That token is substituted by Visual Studio at
-build time, and in a hand-written manifest the console fails to register the package with
-`0x80070057`.
+The package comes out with plain images: an A on a dark background. To use your own, see [ASSETS.md](ASSETS.md).
 
----
+## 6. Your disc
 
-## 6. Tiles, packaging and signing
+The game is not in the package: it reads it from your disc. A disc takes 1.36 GB, but almost all of it is padding, and the console's
+portal sometimes rejects files that big. This checks that yours is the right one and leaves it without the padding, at some 30 MB. Put
+the path of **your** disc in the line:
 
-`package\Assets\` ships **empty on purpose**: [`ASSETS.md`](ASSETS.md) lists the nine names and
-sizes, and `tools/acgc_mosaicos.py` generates placeholder ones if you want to get going.
+> **Where to type this:** in **PowerShell** — press the **Windows** key, type `powershell` and press **Enter** — in a
+> **normal** window, not “as administrator”. From `C:\acgc` (type `cd C:\acgc` first).
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\empaquetar_uwp.ps1 -Version 1.0.0.0 -Certificado <your thumbprint>
+powershell -ExecutionPolicy Bypass -File animal-crossing-xbox\tools\disco.ps1 -Disco 'D:\discs\Animal Crossing (USA).iso'
 ```
 
-⚠ **Bump the version for every new package**: the console will not replace a package whose version
-matches the installed one, nor change its tiles.
+**It worked if** it ends with `listo: C:\acgc\paquetes\animal-crossing.ciso`. Yours is not touched.
 
----
+If yours ends in `.rvz`, `.gcz` or `.wia`, convert it first with [Dolphin](https://dolphin-emu.org/download/): right click on the
+game, **Convert File…**, format **ISO**, **Convert**.
 
-## Installing it on the console
+## 7. Install it
 
-### Before touching anything: how the console has to be
+The console has to be in **Developer Mode** ([how to turn it on](https://learn.microsoft.com/windows/uwp/xbox-apps/devkit-activation)),
+**with a profile signed in**, and with its portal enabled: in **Dev Home**, on the **Home** tab, **Remote Access Settings**,
+tick **Enable Xbox Device Portal** and set a user name and a password. Dev Home shows the address there.
 
-- **In Developer Mode**, with Dev Home installed.
-- **On, and with your profile signed in.** ⚠ With no user signed in the console **will not launch
-  apps**: the package installs, shows up in the list, and launching it does nothing.
-- **On the same network as your PC**, with its address at hand (Dev Home shows it). The Device
-  Portal listens on port **11443** over HTTPS and asks for the username and
-  password you set in Dev Home.
+1. On the PC, open that address in a browser: `https://`, the console's numbers and `:11443` at the end. The browser warns that
+   the site is not trusted, because the certificate is the console's own: go on anyway, and type that user name and password.
+2. On **Home**, under **My games & apps**, press **Add**.
+3. Choose `C:\acgc\paquetes\AnimalCrossing_1.0.0.0_x64.msix` and press **Next**.
+4. As a dependency, choose `C:\acgc\paquetes\Microsoft.VCLibs.x64.14.00.appx`, and press **Start**.
 
-Open `https://<ip>:11443`. ⚠ The browser will warn that the site's certificate is not trusted: it is
-the console's own. Go in anyway — in Edge and Chrome, **Advanced** → **Continue to … (unsafe)**; in
-Firefox, **Advanced** → **Accept the Risk and Continue**.
+**It worked if** **Animal Crossing** shows up in that list.
 
-In **My games & apps → Add**: your `.msix`, and under **Dependency** the Windows SDK's
-`Microsoft.VCLibs.x64.14.00.appx` the first time. **Certificate** is not needed: Developer Mode
-accepts any signed package.
+## 8. Give it the disc
 
-⚠ **The C++ CRT goes as a dependency, never inside the package.** With the DLLs inside, the package
-installs and activation fails with `0x8027025B` and no further explanation.
+1. On the console, open **Animal Crossing** once. The screen stays black, because it has no disc yet: that first run is what creates
+   its folder. Leave it with the **Xbox** button, which closes it.
+2. In the portal, **File explorer** → **LocalAppData** → the folder that starts with `AnimalCrossing` → `LocalState`. Choose
+   `C:\acgc\paquetes\animal-crossing.ciso` there and press **Upload**. ⚠ As it is, not inside a `.zip`: what the console unpacks by
+   itself, the game cannot read.
+3. Open it again.
 
-If it says `There is not enough space on the disk`, it is not full: the first install of a family
-goes to `D:\DevelopmentFiles`, about 5 GB. Install a *seed* first — same identity, lower version.
+**It worked if** the title screen shows up. The disc stays there: updating the game does not ask for it again.
 
-## The disc
+## 9. Play
 
-It goes into the app's data folder, which the first launch creates:
-
-```text
-…\LocalState\rom\
-```
-
-Upload it with the Device Portal's **File explorer**. ⚠ If the portal answers **500**, it is not the
-console: its uploads pass through `D:\DevelopmentFiles`, which is small, and the file has to go up
-**split** and be joined there.
-
-The saves also live in `LocalState`, so they **go with the package** if you uninstall it: download
-them through the portal first if you want to keep them. To update without losing them, do not
-uninstall: install a package with a **higher version** on top.
-
----
-
-## If something goes wrong
-
-| Symptom | Cause |
+| GameCube | Xbox controller |
 |---|---|
-| The package installs and launching does nothing | Is a **profile signed in**? And read `errores*.txt` in `LocalState` |
-| Activation fails with `0x8027025B` | The VCLibs dependency is missing, or the CRT DLLs were put inside the package |
-| `0x80070057` on registration | The manifest has `Language="x-generate"` (§5) |
-| A storm of `address not 32Byte aligned` | The alignment-macro patch is missing: it is the first on the list and the one that hurts most ([`HOW-IT-WORKS.md`](HOW-IT-WORKS.md)) |
-| Dies around frame 200 with `GL_OUT_OF_MEMORY` | It is not memory: it is presenting during the first frames. The patch skips them |
-| An access violation inside Mesa | **Mesa's version.** Use the one that already works on the console |
-| `There is not enough space on the disk` | It is not full: it is `D:\DevelopmentFiles` |
+| A, B, X and Y | The same ones |
+| Start | **Menu**, and also **View** |
+| L and R | **LT** and **RT**, and also **LB** for L |
+| Z | **RB** |
+| Control stick, C stick and D-pad | Left stick, right stick and D-pad |
+
+⚠ **Going out with the Xbox button closes the game**: that is what Developer Mode does. Save first, with the gyroid by your house:
+what you had not saved is lost, and to the game it is the same as switching the GameCube off.
+
+The port's settings are in `LocalState\settings.ini`, which the game creates the first time: the volume, the antialiasing, which
+starts turned off, or `disable_resetti = 1`, to keep Mr. Resetti away. To change them: close the game, download that file with the
+portal's **File explorer**, edit it, delete the one on the console and upload yours. The port also has a menu for this, but it only
+opens with a keyboard, with **Esc**.
+
+## 10. Update it, or remove it
+
+**A new package**, with new images or because this recipe has changed: `git -C animal-crossing-xbox pull`, then steps 2 (only its
+last line), 3 and 5 again, with the version one higher each time — the console refuses a different package with the same number, and
+a lower one. Install it on top: the save, the settings and the disc stay.
+
+**Remove it from the console**: in Dev Home, on the game, the **View** button and **Uninstall**. ⚠ It takes **your town** with it:
+it is `LocalState\save\card_a\DobutsunomoriP_MURA.gci`, and the portal's **File explorer** lets you download it first.
+
+**From the PC**: delete `C:\acgc`, and the certificate if you do not use it for anything else: in `certmgr.msc`, under
+**Personal**, and the copy Windows leaves under **Intermediate Certification Authorities**.
+
+## When it goes wrong
+
+| What you see | What it is |
+|---|---|
+| `A Visual Studio 2022 le falta: …` | That component is not installed: add it with the Visual Studio Installer |
+| `Falta Python 3.8 o más nuevo` | There is no Python, or it is an old one. A new Windows has a `python` that only opens the Store: that is not it |
+| `preparar-1-juego` or `preparar-3-sdl2` fails | There is no connection, or it was cut. Run it again |
+| `No se ha podido bajar la Mesa 25.2.6`, in yellow | With a connection, it means that GitHub no longer keeps that copy of Mesa, the one the game was played with. It goes on with 25.1.1, which has not been tried with this game |
+| `ese disco está comprimido` | It has to be converted first (step 6) |
+| `ese disco es …, revisión …` | It is another version of the game: only the American one works, `GAFE01`, revision 0 |
+| The console rejects the package, or installs it and it is still the old one | The version did not go up: step 5 with a higher `-Version` |
+| The game is installed, and opening it does nothing | Nobody is signed in on the console: it happens after every restart |
+| Uploading the disc fails | The game has not been opened yet: its folder does not exist until then (step 8) |
+| The screen stays black | The disc is not in `LocalState`, or it was uploaded inside a `.zip` (step 8) |
+
+What the game says about itself is in `LocalState\salida.txt` and `LocalState\errores.txt`. When it finds the disc, the first one
+says `[PC] Disc image: animal-crossing.ciso (CISO, GAFE01)`.

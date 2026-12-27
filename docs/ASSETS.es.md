@@ -1,26 +1,32 @@
-# Los mosaicos del paquete
+# Las imágenes del paquete
 
 *(English: [ASSETS.md](ASSETS.md))*
 
-El manifiesto nombra nueve imágenes, y **este repositorio no trae ninguna**: las del paquete real se
-hicieron con el propio material artístico del juego. Las pones tú.
+**Aquí no hay nada que tengas que hacer.** Las imágenes que falten se dibujan al empaquetar: un fondo oscuro con una **A**. Las que
+hubo en la consola se hicieron con el arte del propio juego, que es de Nintendo, así que no están aquí
+([`../NOTICE.es.md`](../NOTICE.es.md)).
 
-| Archivo | Medida |
-|---|---|
-| `Square150x150Logo.png` | 150 × 150 |
-| `Square150x150Logo.scale-200.png` | 300 × 300 |
-| `SplashScreen.png` | 620 × 300 |
-| `SplashScreen.scale-200.png` | 1240 × 600 |
-| `Square44x44Logo.png` | 44 × 44 |
-| `Square44x44Logo.scale-200.png` | 88 × 88 |
-| `Square44x44Logo.targetsize-24_altform-unplated.png` | 24 × 24 |
-| `StoreLogo.png` | 50 × 50 |
-| `StoreLogo.scale-200.png` | 100 × 100 |
+## Poner las tuyas
 
-PNG de 32 bits con alfa. El mosaico ancho no se declara: en la consola no se ve nunca.
+1. Crea la carpeta `C:\acgc\animal-crossing-xbox\package\Assets` y copia en ella tus PNG, con los nombres de la tabla. Las que no
+   pongas se dibujan.
+2. Haz otra vez el paquete, el paso 5 de [INSTALL.es.md](INSTALL.es.md#5-el-paquete), con un `-Version` **más alto**: con el mismo,
+   la consola se queda con las imágenes de antes.
 
-`tools/acgc_mosaicos.py` genera unos mosaicos lisos con esas medidas, que bastan para instalar un
-paquete; cámbialos por tu arte cuando quieras.
+| Archivo | Medida | Qué hace la consola con él |
+|---|---|---|
+| `Square150x150Logo.png` | 150×150 | **El mosaico que se ve** en Mis juegos y aplicaciones |
+| `SplashScreen.png` | 620×300 | **La pantalla de carga** |
+| `Square44x44Logo.png` | 44×44 | El icono pequeño, en las listas |
+| `StoreLogo.png` | 50×50 | El logotipo del paquete |
 
-Que ese arte sea tuyo: las capturas, los logotipos y los dibujos de los personajes del juego son de
-sus dueños, y un paquete que los lleve es un paquete que no puedes compartir.
+Las dos primeras son las que importan. Lo que es fácil equivocar:
+
+- **Las medidas exactas.** La consola no te las reescala: una medida rara sale recortada o con márgenes.
+- **PNG, con transparencia de verdad donde la quieras.** El `BackgroundColor` del manifiesto es `transparent`: por donde tu imagen
+  sea transparente se ve el panel de la consola.
+- **Sin textos dentro del archivo.** Un PNG exportado por una herramienta de capturas puede llevar dentro una ruta o el nombre de
+  una máquina, que es una cosa rara que entregar junto a una imagen.
+
+Para volver a las sencillas, borra esa carpeta `Assets`. Git no mira lo que pongas en ella, así que actualizar este repositorio no
+la toca.

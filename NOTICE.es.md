@@ -4,42 +4,26 @@
 
 ## Sin afiliación
 
-Esto es un proyecto de aficionado, no oficial y sin ánimo de lucro. **No está afiliado a Nintendo ni
-a Microsoft**, ni cuenta con su respaldo o aprobación, ni lo está con
-[ACreTeam](https://github.com/ACreTeam/ac-decomp) ni con los autores del port de PC o de su
-[fork de 64 bits](https://github.com/birabittoh/ACGC-PC-Port). *Animal Crossing*, *Xbox* y todos los
-nombres y marcas relacionados son de sus respectivos propietarios, y aquí se usan solo para decir con
-qué funciona esto.
+Proyecto de aficionado, no oficial y sin ánimo de lucro. **No está afiliado, patrocinado ni relacionado** con Nintendo, con
+Microsoft ni con los autores de los proyectos sobre los que se construye. *Animal Crossing*, *GameCube*, *Xbox* y todos los nombres
+y marcas relacionados son de sus respectivos propietarios. Aquí no se vende nada.
 
-Aquí no se vende nada, y nada de esto está monetizado.
+## Lo que este repositorio no distribuye
 
-## Qué no distribuye este repositorio
+Ninguna imagen de disco. Ningún dato extraído. Ningún binario ni paquete compilado. Ninguna partida. Ninguna de las bibliotecas que
+van en el paquete. Ninguna imagen del paquete: las que se usaron en la consola se hicieron con el arte del propio juego. Ningún
+certificado de firma, ni la huella de ninguno. El `.gitignore` bloquea todo eso por extensión.
 
-Ni imagen del disco. Ni datos ni recursos del juego. Ni ejecutable compilado. Ni `.msix`. Ni
-partidas. Ni mosaicos del paquete (`package/Assets/` está vacía, y
-[`docs/ASSETS.es.md`](docs/ASSETS.es.md) te pide los tuyos).
+Los guiones bajan los demás proyectos de donde los publican sus autores, en tu PC, cuando los ejecutas. El disco es tuyo, y nunca
+pasa por aquí.
 
-**Ni ninguna de las bibliotecas de UWP**: Mesa, SDL2 y `libuwp` son binarios de otros. La guía dice
-de dónde salen.
+## Lo que sí contiene de trabajo ajeno
 
-## Qué contiene de trabajo de otros
+| | Líneas | Qué es | Licencia |
+|---|---|---|---|
+| Del proyecto del juego | 208 | En `patches/01-xbox.patch`: las 27 líneas que sustituye y las 181 de alrededor, que el parche necesita para encontrar su sitio. 39 son del port de PC, 7 de fixNES y 162 de la decompilación | [MIT](LICENSE), © 2026 FlyingMeta; MIT, © 2017 FIX94; y CC0 |
+| Nuestro | el resto | Lo que añade el parche, la entrada para la consola, las tres cabeceras, los guiones, el manifiesto y la documentación | MIT |
 
-**Parches contra el fork de 64 bits.** Los trece parches citan las líneas del código del fork que
-cada uno comprueba antes de escribir, para fallar en seguro en vez de estropear un árbol que no
-reconoce. Ese fork tiene **licencia doble**: la decompilación que lleva, de ACreTeam, es
-**CC0 1.0** (dominio público), y la capa de port es **MIT**, © 2026 FlyingMeta. Las dos lo permiten,
-y este repositorio se publica bajo [la MIT](LICENSE), llevando con él el aviso del fork.
+## Retirada
 
-**`src/uwp/main.cpp` y `src/compat/`** son propios: el punto de entrada WinRT y tres cabeceras
-pequeñas que hacen de las que MSVC no trae (`dirent.h`, `strings.h`, `unistd.h`).
-
-**Aquí no hay capturas de pantalla.** Una captura de esto funcionando sería casi toda arte de
-Nintendo.
-
-## Retirada y contacto
-
-Si tienes derechos sobre este material y quieres que algo de aquí se quite o se cambie, escribe a
-**jajdpmail@gmail.com** diciendo a qué te opones y en calidad de qué escribes.
-
-Las peticiones de quien tiene los derechos se atienden: se quita la parte en disputa, o se retira el
-repositorio, sin discutir, y recibirás una respuesta confirmándolo.
+Escribe a **jajdpmail@gmail.com** y se retira. Sin discusión y sin demora.

@@ -112,15 +112,15 @@ static void PreparaEntorno() {
 
     // Variables de entorno para Mesa, desde un archivo de LocalState.
     //
-    // Mesa se configura por variables de entorno (GALLIUM_DRIVER, MESA_DEBUG…), y en
+    // Mesa se configura por variables de entorno (MESA_DEBUG, LIBGL_DEBUG…), y en
     // UWP no hay forma de ponerlas desde fuera: `getenv` devuelve NULL para todo lo
     // que no haya puesto el propio proceso. Ponerlas aqui con _putenv_s SI funciona,
     // porque Mesa las lee del mismo CRT.
     //
-    // Leerlas de un archivo en vez de compilarlas permite **cambiar de driver sin
-    // reconstruir ni reinstalar nada**: basta subir `mesa-env.txt` a LocalState con
-    // lineas `CLAVE=valor`. Con `GALLIUM_DRIVER=llvmpipe` se pasa a render por
-    // software, que es como se distingue un fallo de GPU de uno del juego.
+    // Leerlas de un archivo en vez de compilarlas permite probar una sin reconstruir
+    // ni reinstalar nada: basta subir `mesa-env.txt` a LocalState con lineas
+    // `CLAVE=valor`. Para lo que no sirve es para dibujar por software: las Mesa
+    // hechas para UWP solo traen el driver de Direct3D 12.
     {
         char ruta[1200];
         snprintf(ruta, sizeof(ruta), "%smesa-env.txt", s_local);

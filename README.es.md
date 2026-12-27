@@ -1,113 +1,80 @@
-# Animal Crossing en la Xbox — el port UWP
+# Animal Crossing en Xbox — el port UWP
 
-Cómo coger el port de PC de *Animal Crossing* (GameCube, 2001) —el fork de 64 bits
-[`birabittoh/ACGC-PC-Port`](https://github.com/birabittoh/ACGC-PC-Port), sobre la decompilación de
-[ACreTeam](https://github.com/ACreTeam/ac-decomp)— y hacerlo correr **en una Xbox Series X en modo
-desarrollador**, como un paquete UWP que compilas y firmas tú.
+Cómo coger el port de PC de *Animal Crossing* (GameCube, 2002), en su versión de 64 bits,
+[birabittoh/ACGC-PC-Port](https://github.com/birabittoh/ACGC-PC-Port), y hacerlo correr **en una Xbox Series X en modo
+desarrollador**, con tu propio disco.
 
 *(English: [README.md](README.md))*
 
-No es una teoría: el juego arranca, llega al pueblo a 1920×1080 y **se juega con mando**, con las
-partidas en el `LocalState` del paquete.
+No es una teoría: se jugó el 2026-09-17, con mando. Llega a su pantalla de título a 1920×1080, y de ahí al pueblo.
 
-## En qué consola se probó
+**Para compilarlo e instalarlo: [docs/INSTALL.es.md](docs/INSTALL.es.md)**, de una carpeta vacía al juego en la consola.
 
-**En una Xbox Series X**, en modo desarrollador. Las dos consolas en las que se construyó y se probó esto
-son Series X, así que es el único hardware al que se refiere cualquier cosa que se afirme aquí.
+## En qué consola se ha probado
 
-**En una Series S no se ha probado nunca, ni una vez.** Es otra máquina: menos memoria disponible para un
-juego y una GPU más floja. Puede que funcione en una, puede que vaya más despacio, o puede que no
-arranque; nada de aquí se ha medido en ella. Si lo ejecutas en una Series S, lo que obtengas no es lo que
-dice este README, y ninguna de las cifras de aquí es una promesa sobre esa consola.
+**Una Xbox Series X**, en modo desarrollador. Es el único equipo del que habla lo que se afirma aquí.
 
-## Qué es este repositorio
+**En una Series S no se ha probado nunca, ni una vez.** Es otra máquina: menos memoria para un juego y una GPU más floja. Puede que
+funcione, que vaya más lento o que no arranque; aquí no se ha medido nada en ella. Si lo ejecutas en una Series S, lo que veas no es
+lo que cuenta este README, y ninguna de sus cifras promete nada sobre esa consola.
 
-**Una receta y las herramientas que la aplican.** El método es lo que hace que esto se pueda
-mantener: en vez de escribir un segundo proyecto de CMake para la consola, **se traduce la
-compilación de escritorio**. `construir_uwp.py`
-le pide a `ninja` las órdenes del árbol de PC —3 997 objetos—, las reescribe al dialecto de la
-consola (clang con ABI de MSVC, el CRT «store», `/APPCONTAINER`) y las vuelve a ejecutar. Un archivo
-que el proyecto de arriba añada aparece solo.
-
-| Pieza | Qué es |
-|---|---|
-| `tools/acgc_parches.py` | Trece parches idempotentes. Once son archivos que clang no acepta tal cual —el árbol de PC compila con GCC y `-fpermissive`—, y el resto es el perfil de la consola |
-| `tools/construir_uwp.py` | El traductor: lee las órdenes del `ninja` de escritorio y compila y enlaza para UWP |
-| `tools/empaquetar_uwp.ps1` | El layout, `makeappx` y `signtool` |
-| `src/uwp/main.cpp` | El punto de entrada WinRT, que le cede el hilo a SDL |
-| `src/compat/` | Tres cabeceras que MSVC no tiene (`dirent.h`, `strings.h`, `unistd.h`) |
-| `package/` | El manifiesto, con `CHANGE-ME` donde va tu identidad |
-
-## Qué **no** es
-
-Aquí no hay **disco, ni datos del juego, ni ejecutable, ni paquete `.msix`, ni mosaicos, ni las
-bibliotecas de UWP** (Mesa, SDL2, `libuwp`), que son binarios de otros. Necesitas tu propio volcado
-y el fork compilando en tu PC antes de empezar. Está detallado en [`NOTICE.es.md`](NOTICE.es.md).
-
-## Qué hace falta antes
+## Lo que hay aquí
 
 | | |
 |---|---|
-| El fork de 64 bits | [`birabittoh/ACGC-PC-Port`](https://github.com/birabittoh/ACGC-PC-Port), **compilando en tu PC primero** (su build de escritorio es la entrada de todo) |
-| Tu propio volcado | De tu copia de *Animal Crossing* de GameCube |
-| MSYS2 | Para la build de escritorio del fork (CMake, ninja y GCC) |
-| llvm-mingw | clang y `ld.lld` con el ABI de MSVC: con eso se compila para la consola |
-| Visual Studio 2022 | Con el componente de **UWP para C++**: hace falta su entorno `store`, y el `makeappx`/`signtool` del Windows SDK |
-| El bundle de UWP | SDL2, Mesa y `libuwp` compilados para UWP: [`worleydl/uwp-dep`](https://github.com/worleydl/uwp-dep). ⚠ **La versión de Mesa importa** (ver abajo) |
-| Python 3, una Xbox en modo desarrollador y un certificado | Los scripts, la consola y la firma |
+| `tools/` | Tres guiones que van de una carpeta vacía a un paquete firmado, con cada cosa en la versión exacta con la que se probó, y un cuarto que prepara tu disco. Y los que usan por dentro: el que traduce la compilación del proyecto a la de la consola, el que dibuja las imágenes sencillas y el que le quita el relleno al disco |
+| `patches/` | Lo que cambia en el proyecto del juego, en un solo parche |
+| `src/` | La entrada para la consola, y tres cabeceras pequeñas que Visual C++ no tiene |
+| `package/` | El manifiesto. No hay nada que editar en él |
+| `docs/` | [El paso a paso](docs/INSTALL.es.md), [cómo funciona](docs/HOW-IT-WORKS.es.md), [las versiones exactas](docs/DEPENDENCIES.es.md) y [las imágenes del paquete](docs/ASSETS.es.md), en inglés y en español |
 
-## Cómo va
+## Lo que **no** hay aquí
 
-```powershell
-# 1. parchear tu clon del fork (idempotente)
-python tools\acgc_parches.py C:\ac\ACGC-PC-Port
+Ni disco, ni programa compilado, ni paquete, ni imágenes, ni certificado de firma, ni ninguna de las bibliotecas que van en el
+paquete: los guiones las traen de donde las publican sus autores. Mira [`NOTICE.es.md`](NOTICE.es.md).
 
-# 2. compilar la build de escritorio del fork (con el MSYS2), y luego traducirla a UWP
-python tools\construir_uwp.py --raiz C:\ac\ACGC-PC-Port
+## Lo que necesitas antes
 
-# 3. empaquetar y firmar
-powershell -ExecutionPolicy Bypass -File tools\empaquetar_uwp.ps1 -Version 1.0.0.0 -Certificado <huella>
-```
+| | |
+|---|---|
+| Un PC | Con Windows 10 u 11, Git, Python 3 y Visual Studio 2022. [INSTALL.es.md](docs/INSTALL.es.md) dice qué partes |
+| Tu propio disco | *Animal Crossing* de GameCube, la versión americana |
+| Una Xbox | En modo desarrollador |
 
-Paso a paso, con el lado de la consola: **[`docs/INSTALL.es.md`](docs/INSTALL.es.md)**.
+## Lo que hubo que resolver
 
-## Qué hubo que resolver
+Es lo que costó tiempo. Los guiones ya se ocupan de todo:
 
-Dieciocho tropiezos, y los tres últimos son los que valen para cualquier otro juego traído por este
-camino. El detalle está en **[`docs/HOW-IT-WORKS.es.md`](docs/HOW-IT-WORKS.es.md)**.
-
-| | Síntoma | Causa |
+| | Síntoma | Arreglo |
 |---|---|---|
-| 1 | Una tormenta de `address not 32Byte aligned` que en el PC **no sale ni una vez** | **El fallo gordo.** La macro de alineación del juego elige rama con `__GNUC__`, que clang con ABI de MSVC no define, y caía en la del `__declspec`… que en esa sintaxis va **delante** de la declaración y ahí estaba detrás, donde se ignora en silencio. **Todas** las alineaciones del juego se tiraban a la basura |
-| 2 | El primer arreglo de eso **no movió el buffer ni un byte** | Poner `__declspec(align())` donde ya estaba no sirve: lo que funciona es que la rama de GCC reconozca también a clang, que acepta los atributos de GCC aunque emule el ABI de MSVC. Y la macro está definida **dos veces** en el árbol |
-| 3 | Muere hacia el fotograma 200 dentro de Mesa, con `GL_OUT_OF_MEMORY` | **No era falta de memoria**: había 4 982 MB libres de 5 120. Es presentar durante los primeros fotogramas del arranque. Se encontró por bisección, sembrando sondas: `SANO` hasta `pc_platform_swap_buffers`, y `ROTO` justo después. Saltarse los primeros presentados lo arregla |
-| 4 | Antes de eso, una violación de acceso dentro de Mesa | **Era la versión de Mesa.** Con la 25.2.6 desaparece. Es la regla de este catálogo: probar primero el Mesa que ya funciona en la consola |
-| 5 | Se instala y la activación falla con `0x8027025B` | El CRT de C++ va como **dependencia** del paquete, nunca dentro |
-| 6 | `0x80070057` al registrar el paquete | `Language="x-generate"` no vale en un manifiesto hecho a mano: ese token lo sustituye Visual Studio |
-| 7 | Nueve más, de compilar | Tres cabeceras que MSVC no tiene, `_m_prefetch`, `strdup` fuera del CRT «store», los nombres de variables globales que el ABI de MSVC **sí** decora, `__forceinline` que no es `always_inline`, las rutas relativas y el directorio de trabajo, y el diagnóstico del juego yéndose a `NUL` |
+| 1 | Muere en una pantalla negra hacia el fotograma 200, con `GL_OUT_OF_MEMORY`, y hay casi 5 GB libres | Enseñar los primeros fotogramas deja a OpenGL incapaz de crear nada más. Los 32 primeros no se enseñan |
+| 2 | Una violación de acceso dentro de Mesa, más o menos en el mismo punto | La versión de Mesa. Con la 24.3.0-rc2 pasa; con la 25.2.6, no |
+| 3 | `address not 32Byte aligned`, una y otra vez | La macro con la que el juego pide la alineación se quedaba vacía con clang, sin un aviso. Ahora clang toma la de GCC |
+| 4 | Se instala, y no se abre: `0x8027025B` | Las bibliotecas de C++ van como dependencia, y no dentro del paquete |
+| 5 | No se instala: `0x80070057` | El manifiesto necesita un idioma de verdad: `x-generate` solo vale en los proyectos de Visual Studio |
+| 6 | El portal de la consola rechaza a veces el disco, de 1,36 GB, con un error 500 | Casi todo el disco es relleno. Sin él, ocupa 30 MB |
+
+El detalle está en [HOW-IT-WORKS.es.md](docs/HOW-IT-WORKS.es.md), y [cómo se
+comprobó](docs/HOW-IT-WORKS.es.md#cómo-se-ha-comprobado).
 
 ## Créditos y licencia
 
-**Casi nada de lo que hace que esto funcione es nuestro.** Este repositorio es una receta que une el trabajo de otros; sin cualquiera de estas piezas no habría port.
+**Casi nada de lo que hace que esto funcione es nuestro.** Este repositorio es una receta que junta el trabajo de otros; sin
+cualquiera de estas piezas no habría port.
 
 | Qué hace | Quién lo hizo | Licencia |
 |---|---|---|
-| **[ACGC-PC-Port](https://github.com/birabittoh/ACGC-PC-Port)** — el port a PC de esa decompilación | **birabittoh** | see the project |
-| **[ac-decomp](https://github.com/ACreTeam/ac-decomp)** — decompila *Animal Crossing* | **ACreTeam** | see the project |
-| **[uwp-dep](https://github.com/worleydl/uwp-dep)** — Dawn, SDL3, nod y dxcompiler **compilados para UWP**: la única razón por la que algo de esto corre en una Xbox | **Daniel Worley** (worleydl) | libuwp: zlib, © 2025 |
-| **[SDL](https://github.com/libsdl-org/SDL)** — ventana, mando y audio | **Sam Lantinga** and the SDL contributors | zlib |
-| **[Mesa](https://mesa3d.org)** — la implementación de OpenGL que se usa en la consola | the **Mesa** contributors | MIT |
+| **[ac-decomp](https://github.com/ACreTeam/ac-decomp)** — la decompilación de *Animal Crossing* | **ACreTeam** | CC0 |
+| **[Nookery](https://github.com/flyngmt/Nookery)**, que antes se llamaba ACGC-PC-Port — el port de PC de esa decompilación | **FlyingMeta** | MIT |
+| **[ACGC-PC-Port](https://github.com/birabittoh/ACGC-PC-Port)** — su versión de 64 bits, la que se usa aquí | **birabittoh** | MIT |
+| **[fixNES](https://github.com/FIX94/fixNES)** — dentro de él, el emulador de los juegos de NES que aparecen en el pueblo | **FIX94** | MIT |
+| **[bc7decomp](https://github.com/richgel999/bc7enc_rdo)** y **[glad](https://github.com/Dav1dde/glad)** — dentro de él, lo que lee las texturas HD y lo que carga OpenGL | **Richard Geldreich, Jr.**; **David Herberger** | MIT o dominio público; WTFPL o CC0, y Apache 2.0 |
+| **[Mesa](https://mesa3d.org)** — el OpenGL de la consola. Lleva **[zlib](https://zlib.net)**, y `dxil.dll`, de Microsoft | los colaboradores de **Mesa**; para UWP, **[aerisarn](https://github.com/aerisarn/mesa-uwp)**; esta compilación, **SternXD**, en [uwp-dep](https://github.com/XboxEmulationHub/uwp-dep). zlib, **Jean-loup Gailly** y **Mark Adler** | MIT; zlib; y las condiciones de Microsoft |
+| **[SDL](https://github.com/libsdl-org/SDL)** — ventana, mando y sonido en la consola | **Sam Lantinga** y los colaboradores de SDL; compilada para la consola por **Daniel Worley**, en [uwp-dep](https://github.com/worleydl/uwp-dep) | zlib |
+| **[llvm-mingw](https://github.com/mstorsjo/llvm-mingw)** y **[WinLibs](https://winlibs.com)** — los compiladores. No van en el paquete | **Martin Storsjö** y **Brecht Sanders** | cada pieza, la suya |
 
-Mención especial a **Daniel Worley**: las compilaciones UWP de `uwp-dep` son lo que hace posible este port a Xbox. No las hicimos nosotros, las usamos.
+**La entrada para la consola, los guiones y esta documentación** son de **Recompilaciones**, con [licencia MIT](LICENSE).
 
-**La receta de empaquetado, las herramientas y esta documentación** son de **Recompilaciones**.
-
-
-Port y herramientas de **Recompilaciones**. Publicado bajo la [MIT](LICENSE), que es la licencia de
-la capa de port del fork (© 2026 FlyingMeta); la decompilación de ACreTeam de la que todo esto sale
-está en **CC0** (dominio público).
-
-*Animal Crossing* es © Nintendo. Este proyecto no está afiliado a Nintendo, ni a Microsoft, ni a los
-autores de la decompilación o del port de PC, y no distribuye nada que les pertenezca. El detalle
-está en [`NOTICE.es.md`](NOTICE.es.md). Quien tenga derechos puede escribir a
+*Animal Crossing* es © Nintendo. Este proyecto no tiene relación con Nintendo, con Microsoft ni con los autores de los proyectos de
+arriba, y no distribuye nada que les pertenezca: mira [`NOTICE.es.md`](NOTICE.es.md). Los titulares de derechos pueden escribir a
 **jajdpmail@gmail.com**.

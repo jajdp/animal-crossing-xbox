@@ -1,0 +1,353 @@
+diff --git a/include/dolphin/types.h b/include/dolphin/types.h
+index a4b3693..6a6552e 100644
+--- a/include/dolphin/types.h
++++ b/include/dolphin/types.h
+@@ -48,7 +48,8 @@ typedef int BOOL;
+ #ifndef TARGET_PC
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #else
+-#ifdef __GNUC__
++/* clang too, even with the MSVC ABI: see include/types.h */
++#if defined(__GNUC__) || defined(__clang__)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #elif defined(_MSC_VER)
+ #define ATTRIBUTE_ALIGN(num) __declspec(align(num))
+diff --git a/include/types.h b/include/types.h
+index cd834b8..74e8605 100644
+--- a/include/types.h
++++ b/include/types.h
+@@ -27,7 +27,10 @@
+ #include "macros.h"
+ 
+ #ifndef ATTRIBUTE_ALIGN
+-#if defined(__MWERKS__) || defined(__GNUC__)
++/* clang with the MSVC ABI defines _MSC_VER and not __GNUC__, and fell into the branch below, where the macro is empty:
++   every alignment the game asks for was silently lost. __declspec(align(n)) is no use either, because it only works
++   before the declaration and this macro goes after the declarator. GCC's attribute works there, and clang takes it. */
++#if defined(__MWERKS__) || defined(__GNUC__) || defined(__clang__)
+ #define ATTRIBUTE_ALIGN(num) __attribute__((aligned(num)))
+ #elif defined(_MSC_VER)
+ #define ATTRIBUTE_ALIGN(num)
+diff --git a/pc/lib/fixnes/common.h b/pc/lib/fixnes/common.h
+index c2548e7..8b66332 100644
+--- a/pc/lib/fixnes/common.h
++++ b/pc/lib/fixnes/common.h
+@@ -2,7 +2,7 @@
+ #define _common_h_
+ 
+ #if DO_INLINE_ATTRIBS
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) && !defined(__clang__)
+ #define FIXNES_NOINLINE __declspec(noinline)
+ #define FIXNES_ALWAYSINLINE __forceinline
+ #else
+diff --git a/pc/src/pc_aram.c b/pc/src/pc_aram.c
+index b20208f..ab26eeb 100644
+--- a/pc/src/pc_aram.c
++++ b/pc/src/pc_aram.c
+@@ -1,13 +1,22 @@
+ /* pc_aram.c - GC's 16MB auxiliary RAM, replaced with a malloc'd buffer */
+ #include "pc_platform.h"
+ 
++#ifdef _MSC_VER
++#include <malloc.h>  /* _aligned_malloc */
++#endif
++
+ static u8* aram_base = NULL;
+ static u32 aram_alloc_ptr = 0;
+ 
+ u32 ARInit(u32* stack_idx_addr, u32 length) {
+     (void)stack_idx_addr; (void)length;
+     if (!aram_base) {
++#ifdef _MSC_VER
++        /* JKRAram checks for 32 bytes, and malloc only promises 16. */
++        aram_base = (u8*)_aligned_malloc(PC_ARAM_SIZE, 32);
++#else
+         aram_base = (u8*)malloc(PC_ARAM_SIZE);
++#endif
+         if (aram_base) {
+             memset(aram_base, 0, PC_ARAM_SIZE);
+         }
+diff --git a/pc/src/pc_main.c b/pc/src/pc_main.c
+index b0ea648..48c9629 100644
+--- a/pc/src/pc_main.c
++++ b/pc/src/pc_main.c
+@@ -126,6 +126,11 @@ void pc_platform_init(void) {
+ #ifdef __APPLE__
+     /* macOS requires forward-compatible flag for Core Profile contexts */
+     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
++#endif
++#ifdef ACGC_UWP
++    /* The app's window on the console is always 1920x1080. */
++    g_pc_settings.window_width = 1920;
++    g_pc_settings.window_height = 1080;
+ #endif
+     SDL_GL_SetAttribute(SDL_GL_ACCELERATED_VISUAL, 1);
+     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+@@ -282,6 +287,16 @@ void pc_platform_swap_buffers(void) {
+         }
+         diag_frame++;
+     }
++#ifdef ACGC_UWP
++    /* On the console, showing the very first frames leaves OpenGL unable to create anything: from then on every
++       glTexImage2D and glBufferData answers GL_OUT_OF_MEMORY, even for a texture of 128 bytes and with 5 GB free, and the
++       game dies on a black screen. Skipping the first 16 avoids it; 32 leaves room. Nothing is lost: the game is still
++       reading the disc and has not drawn anything. How it was found: docs/HOW-IT-WORKS.md of animal-crossing-xbox. */
++    {
++        static unsigned int frames = 0;
++        if (++frames <= 32u) return;
++    }
++#endif
+     SDL_GL_SwapWindow(g_pc_window);
+ }
+ 
+diff --git a/pc/src/pc_settings.c b/pc/src/pc_settings.c
+index a6fa7fe..9d0c011 100644
+--- a/pc/src/pc_settings.c
++++ b/pc/src/pc_settings.c
+@@ -8,7 +8,11 @@ PCSettings g_pc_settings = {
+     .fullscreen    = 0,
+     .vsync         = 0,
+     .max_fps       = 60,
++#ifdef ACGC_UWP
++    .msaa          = 0,  /* how it was played on the console; settings.ini turns it on */
++#else
+     .msaa          = 4,
++#endif
+     .preload_textures = 0,
+     .disable_resetti = 0,
+     .nes_aspect = 1,
+@@ -33,7 +37,11 @@ static const char* DEFAULT_SETTINGS =
+     "max_fps = 60\n"
+     "\n"
+     "# Anti-aliasing samples: 0 = off, 2, 4, or 8\n"
++#ifdef ACGC_UWP
++    "msaa = 0\n"
++#else
+     "msaa = 4\n"
++#endif
+     "\n"
+     "[Enhancements]\n"
+     "# Preload HD textures at startup: 0 = off (load on demand), 1 = preload, 2 = preload + cache file (fastest)\n"
+diff --git a/src/static/JSystem/JKernel/JKRAramStream.cpp b/src/static/JSystem/JKernel/JKRAramStream.cpp
+index 75b9a79..ed99b48 100644
+--- a/src/static/JSystem/JKernel/JKRAramStream.cpp
++++ b/src/static/JSystem/JKernel/JKRAramStream.cpp
+@@ -90,7 +90,7 @@ s32 JKRAramStream::writeToAram(JKRAramStreamCommand* command) {
+     }
+ 
+     if (buffer) {
+-        command->mStream->seek(offset, SEEK_SET);
++        command->mStream->seek(offset, (JSUStreamSeekFrom)SEEK_SET);
+         while (dstSize != 0) {
+             u32 length = (dstSize > bufferSize) ? bufferSize : dstSize;
+ 
+diff --git a/src/static/JSystem/JKernel/JKRHeap.cpp b/src/static/JSystem/JKernel/JKRHeap.cpp
+index 4c8c0ee..1252eff 100644
+--- a/src/static/JSystem/JKernel/JKRHeap.cpp
++++ b/src/static/JSystem/JKernel/JKRHeap.cpp
+@@ -319,7 +319,7 @@ bool JKRHeap::isSubHeap(JKRHeap* heap) const {
+  *
+  * operator delete must handle BOTH malloc'd memory AND JKR heap memory (from
+  * objects allocated via `new (heap, alignment)` which uses JKRHeap::alloc). */
+-extern u8* arena_memory; /* from pc_os.c */
++extern "C" u8* arena_memory; /* from pc_os.c, which is C: the MSVC ABI also decorates the names of variables */
+ 
+ static inline bool pc_is_arena_ptr(void* p) {
+     if (!arena_memory || !p) return false;
+@@ -329,16 +329,16 @@ static inline bool pc_is_arena_ptr(void* p) {
+     return (addr >= base && addr < base + (48u * 1024u * 1024u));
+ }
+ 
+-void* operator new(u32 byteCount) {
++void* operator new(size_t byteCount) {
+     return malloc(byteCount);
+ }
+-void* operator new(u32 byteCount, int alignment) {
++void* operator new(size_t byteCount, int alignment) {
+     return malloc(byteCount);
+ }
+-void* operator new[](u32 byteCount) {
++void* operator new[](size_t byteCount) {
+     return malloc(byteCount);
+ }
+-void* operator new[](u32 byteCount, int alignment) {
++void* operator new[](size_t byteCount, int alignment) {
+     return malloc(byteCount);
+ }
+ void operator delete(void* memory) {
+@@ -378,10 +378,10 @@ void operator delete[](void* memory) {
+     JKRHeap::free(memory, nullptr);
+ }
+ #endif
+-void* operator new(u32 byteCount, JKRHeap* heap, int alignment) {
++void* operator new(size_t byteCount, JKRHeap* heap, int alignment) {
+     return JKRHeap::alloc(byteCount, alignment, heap);
+ }
+-void* operator new[](u32 byteCount, JKRHeap* heap, int alignment) {
++void* operator new[](size_t byteCount, JKRHeap* heap, int alignment) {
+     return JKRHeap::alloc(byteCount, alignment, heap);
+ }
+ #ifdef TARGET_PC
+diff --git a/src/static/JSystem/JSupport/JSUInputStream.cpp b/src/static/JSystem/JSupport/JSUInputStream.cpp
+index eec8ff3..3b94042 100644
+--- a/src/static/JSystem/JSupport/JSUInputStream.cpp
++++ b/src/static/JSystem/JSupport/JSUInputStream.cpp
+@@ -6,7 +6,7 @@ JSUInputStream::~JSUInputStream() {
+ int JSUInputStream::read(void* buf, s32 size) {
+     int len = this->readData(buf, size);
+     if (len != size) {
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+     }
+     return len;
+ }
+@@ -16,13 +16,13 @@ char* JSUInputStream::read(char* str) {
+     int len = this->readData(&size, sizeof(size));
+     if (len != sizeof(size)) {
+         str[0] = '\0';
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+         str = nullptr;
+     } else {
+         int strRead = this->readData(str, size);
+         str[strRead] = '\0';
+         if (strRead != size) {
+-            this->setState(EOF);
++            this->setState((EIoState)EOF);
+         }
+     }
+ 
+@@ -34,7 +34,7 @@ char* JSUInputStream::readString() {
+     u16 len;
+     int r = this->readData(&len, sizeof(len));
+     if (r != sizeof(len)) {
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+         return nullptr;
+     }
+ 
+@@ -42,7 +42,7 @@ char* JSUInputStream::readString() {
+     r = this->readData(buf, len);
+     if (r != len) {
+         delete[] buf;
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+         return nullptr;
+     }
+ 
+@@ -54,7 +54,7 @@ char* JSUInputStream::readString() {
+ char* JSUInputStream::readString(char* buf, u16 len) {
+     int r = this->readData(buf, len);
+     if (r != len) {
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+         return nullptr;
+     }
+ 
+@@ -68,7 +68,7 @@ int JSUInputStream::skip(s32 amount) {
+ 
+     for (i = 0; i < amount; i++) {
+         if (this->readData(&_p, sizeof(_p)) != sizeof(_p)) {
+-            this->setState(EOF);
++            this->setState((EIoState)EOF);
+             break;
+         }
+     }
+@@ -79,9 +79,9 @@ int JSUInputStream::skip(s32 amount) {
+ /* JSURandomInputStream */
+ 
+ int JSURandomInputStream::skip(s32 amount) {
+-    int s = this->seekPos(amount, SEEK_CUR);
++    int s = this->seekPos(amount, (JSUStreamSeekFrom)SEEK_CUR);
+     if (s != amount) {
+-        this->setState(EOF);
++        this->setState((EIoState)EOF);
+     }
+     return s;
+ }
+@@ -93,9 +93,9 @@ int JSURandomInputStream::align(s32 alignment) {
+     int change = aligned - pos;
+ 
+     if (change != 0) {
+-        int s = this->seekPos(aligned, SEEK_SET);
++        int s = this->seekPos(aligned, (JSUStreamSeekFrom)SEEK_SET);
+         if (s != change) {
+-            this->setState(EOF);
++            this->setState((EIoState)EOF);
+         }
+     }
+ 
+@@ -107,7 +107,7 @@ int JSURandomInputStream::peek(void* buf, s32 len) {
+     int pos = this->getPosition();
+     int r = this->read(buf, len);
+     if (r != 0) {
+-        this->seekPos(pos, SEEK_SET);
++        this->seekPos(pos, (JSUStreamSeekFrom)SEEK_SET);
+     }
+ 
+     return r;
+@@ -115,6 +115,6 @@ int JSURandomInputStream::peek(void* buf, s32 len) {
+ 
+ int JSURandomInputStream::seek(s32 offset, JSUStreamSeekFrom from) {
+     int s = this->seekPos(offset, from);
+-    this->clrState(EOF);
++    this->clrState((EIoState)EOF);
+     return s;
+ }
+diff --git a/src/static/JSystem/JUtility/JUTException.cpp b/src/static/JSystem/JUtility/JUTException.cpp
+index 3fc2bee..d36a545 100644
+--- a/src/static/JSystem/JUtility/JUTException.cpp
++++ b/src/static/JSystem/JUtility/JUTException.cpp
+@@ -1,5 +1,7 @@
+ #include "MSL_C/MSL_Common/float.h"
+ 
++#include <stdlib.h>
++
+ #include <dolphin/base/PPCArch.h>
+ #include <dolphin/gx.h>
+ #include <dolphin/os.h>
+diff --git a/src/static/dolphin/pad/Padclamp.c b/src/static/dolphin/pad/Padclamp.c
+index a472b48..067a048 100644
+--- a/src/static/dolphin/pad/Padclamp.c
++++ b/src/static/dolphin/pad/Padclamp.c
+@@ -1,3 +1,4 @@
++#include "types.h"
+ #include <dolphin.h>
+ #include <dolphin/pad.h>
+ #include <dolphin/os/OSSerial.h>
+diff --git a/src/static/libforest/emu64/emu64.c b/src/static/libforest/emu64/emu64.c
+index 1429d70..fc5e944 100644
+--- a/src/static/libforest/emu64/emu64.c
++++ b/src/static/libforest/emu64/emu64.c
+@@ -3190,7 +3190,7 @@ void emu64::draw_rectangle(Gtexrect2* texrect) {
+ 
+     /* Restore projection so subsequent polygon rendering uses the correct matrix */
+     bcopy(saved_proj, this->projection_mtx, sizeof(Mtx44));
+-    this->projection_type = saved_proj_type;
++    this->projection_type = (GXProjectionType)saved_proj_type;
+     GXSetProjection(this->projection_mtx, (GXProjectionType)this->projection_type);
+     this->dirty_flags[EMU64_DIRTY_FLAG_PROJECTION_MTX] = true;
+ 
+@@ -3382,7 +3382,7 @@ void emu64::dirty_check(int tile, int n_tiles, int do_texture_matrix) {
+         } else {
+             /* When G_SHADE is off, N64 ignores vertex colors (shade defaults to white).
+              * Use GX_SRC_REG so the channel doesn't pull black vertex colors. */
+-            int mat_src = (this->geometry_mode & G_SHADE) ? GX_SRC_VTX : GX_SRC_REG;
++            GXColorSrc mat_src = (this->geometry_mode & G_SHADE) ? GX_SRC_VTX : GX_SRC_REG;
+             GXSetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_REG, mat_src, GX_LIGHT_NULL, GX_DF_NONE, GX_AF_NONE);
+         }
+ 
+diff --git a/src/static/libjsys/jsyswrapper_main.cpp b/src/static/libjsys/jsyswrapper_main.cpp
+index e7a82d3..942d05e 100644
+--- a/src/static/libjsys/jsyswrapper_main.cpp
++++ b/src/static/libjsys/jsyswrapper_main.cpp
+@@ -370,7 +370,7 @@ extern void* JC__JKRMountArchive(const char* path, int mount_mode, void* heap, i
+ }
+ 
+ extern CSDIFileEntry* JC__JKRGetResourceEntry_byName(u32 root_name, const char* res_name, void* archive) {
+-    return JKRGetResourceEntry_byName(root_name, res_name, reinterpret_cast<JKRArchive*>(archive));
++    return (CSDIFileEntry*)JKRGetResourceEntry_byName(root_name, res_name, reinterpret_cast<JKRArchive*>(archive));
+ }
+ 
+ extern void JC_JKRAramHeap_dump(void* heap) {
