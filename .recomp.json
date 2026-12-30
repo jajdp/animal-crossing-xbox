@@ -1,0 +1,58 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Animal Crossing",
+  "wikidata": "Q5345827",
+  "system": "GameCube",
+  "type": "port",
+  "original": {
+    "region": "USA",
+    "serial": "DL-DOL-GAFE-USA",
+    "sha1": "2d2b1fa3883f49af779ce9ca133db3be17be8f32",
+    "crc32": "7be72542",
+    "size": 1459978240
+  },
+  "project": "ACGC-PC-Port for Xbox (UWP port)",
+  "status": "playable",
+  "targets": [
+    "Xbox Series"
+  ],
+  "toolchain": [
+    "Sdl2",
+    "Mesa"
+  ],
+  "approach": "UWP port of the 64-bit version of the PC port; it draws with OpenGL, which Mesa turns into Direct3D 12 on the console.",
+  "started": "2026-09-17",
+  "maintainers": [
+    {
+      "name": "jajdp",
+      "link": "https://github.com/jajdp"
+    }
+  ],
+  "links": [
+    {
+      "label": "Original project",
+      "url": "https://github.com/birabittoh/ACGC-PC-Port"
+    },
+    {
+      "label": "PC port it starts from",
+      "url": "https://github.com/flyngmt/Nookery"
+    },
+    {
+      "label": "Decompilation it builds on",
+      "url": "https://github.com/ACreTeam/ac-decomp"
+    }
+  ],
+  "help": [
+    "Play a long session and report how far it gets",
+    "Make it go on where it was when the console closes it in the background",
+    "Test it on an Xbox Series S"
+  ],
+  "tags": [
+    "xbox",
+    "uwp",
+    "dev-mode",
+    "life-sim",
+    "1080p"
+  ],
+  "notes": "This is a port: the PC game is by birabittoh and FlyingMeta, on top of ACreTeam's decompilation. This repository has what the Xbox needs, as a recipe to build it, with no executables. On a Series X it was played with a controller up to the town, at 1080p. Still to do: a long playthrough, and a test on a Series S. If the console closes it in the background, it starts over."
+}
